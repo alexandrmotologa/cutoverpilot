@@ -314,7 +314,7 @@ export default function RunbookPage() {
         </section>
 
         {/* Right: Printable A4 Cutover & Rollback Runbook */}
-        <section className="print-surface rounded-xl border border-slate-800 bg-[#162032] p-5 lg:col-span-7">
+        <section className="print-surface min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#162032] p-5 lg:col-span-7">
           <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
               <h2 className="text-sm font-semibold text-slate-100">

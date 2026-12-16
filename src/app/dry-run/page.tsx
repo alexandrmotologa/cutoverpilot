@@ -393,7 +393,7 @@ export default function DryRunWorkbenchPage() {
       </section>
 
       {/* Row-Level Quarantine & Auto-Repair Diff Table */}
-      <section className="rounded-xl border border-slate-800 bg-[#162032] p-5">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#162032] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div className="flex flex-wrap items-center gap-2">
             {ENTITIES.map((ent) => (
@@ -441,235 +441,238 @@ export default function DryRunWorkbenchPage() {
             No {activeEntity} rows match the selected filter.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 font-mono text-[11px] text-slate-400">
-                  <th className="py-2 pr-3">Row</th>
-                  <th className="py-2 pr-3">External ID</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Findings &amp; Diffs</th>
-                  <th className="py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {filteredRows.map((row) => {
-                  const rowIssues = entityIssuesByRow.get(row.rowIndex) ?? [];
-                  const rowRepairs = row.repairIds
-                    .map((id) => entityRepairsById.get(id))
-                    .filter((r): r is NonNullable<typeof r> => Boolean(r));
+          <div className="mt-4">
+            <div className="hidden border-b border-slate-800 pb-2 font-mono text-[11px] text-slate-400 lg:grid lg:grid-cols-12 lg:gap-4">
+              <div className="lg:col-span-1">Row</div>
+              <div className="lg:col-span-2">External ID</div>
+              <div className="lg:col-span-2">Status</div>
+              <div className="lg:col-span-5">Findings &amp; Diffs</div>
+              <div className="text-right lg:col-span-2">Actions</div>
+            </div>
 
-                  const primaryHeaderForFix =
-                    rowIssues[0]
-                      ? dataset.mappings.find(
-                          (m) => m.targetField === rowIssues[0].field
-                        )?.sourceHeader ?? dataset.headers[0]
-                      : dataset.headers[0];
+            <div className="divide-y divide-slate-800/80">
+              {filteredRows.map((row) => {
+                const rowIssues = entityIssuesByRow.get(row.rowIndex) ?? [];
+                const rowRepairs = row.repairIds
+                  .map((id) => entityRepairsById.get(id))
+                  .filter((r): r is NonNullable<typeof r> => Boolean(r));
 
-                  return (
-                    <tr key={`${activeEntity}-${row.rowIndex}`} className="align-top">
-                      <td className="py-3 pr-3 font-mono text-slate-400 tabular-nums">
+                const primaryHeaderForFix =
+                  rowIssues[0]
+                    ? dataset.mappings.find(
+                        (m) => m.targetField === rowIssues[0].field
+                      )?.sourceHeader ?? dataset.headers[0]
+                    : dataset.headers[0];
+
+                return (
+                  <div
+                    key={`${activeEntity}-${row.rowIndex}`}
+                    className="grid grid-cols-1 gap-3 py-3.5 text-xs lg:grid-cols-12 lg:items-start lg:gap-4"
+                  >
+                    <div className="flex items-center justify-between gap-2 lg:col-span-3 lg:grid lg:grid-cols-3 lg:items-start lg:gap-3">
+                      <div className="font-mono text-slate-400 tabular-nums lg:col-span-1">
                         #{row.rowIndex + 1}
-                      </td>
-                      <td className="py-3 pr-3 font-mono font-medium text-slate-100">
-                        <div>{row.externalId}</div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">
+                      </div>
+                      <div className="min-w-0 flex-1 font-mono font-medium text-slate-100 lg:col-span-2">
+                        <div className="truncate">{row.externalId}</div>
+                        <div className="mt-0.5 truncate text-[11px] font-normal text-slate-400">
                           {row.repaired.companyName ||
                             row.repaired.fullName ||
                             row.repaired.dealName ||
                             ""}
                         </div>
-                      </td>
-                      <td className="py-3 pr-3">
-                        {row.status === "QUARANTINED" ? (
-                          <div className="flex flex-wrap gap-1">
-                            {row.issueCodes.map((code) => (
-                              <QuarantineBadge key={code} code={code} />
-                            ))}
-                          </div>
-                        ) : row.status === "REPAIRED" ? (
-                          <span className="badge-pill rounded-md border border-teal-400/35 bg-teal-500/12 px-2 py-0.5 font-mono text-[11px] text-teal-300">
-                            Repaired ({rowRepairs.filter((r) => r.status === "APPROVED").length}/{rowRepairs.length})
-                          </span>
-                        ) : (
-                          <span className="badge-pill rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-                            Clean
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 pr-3 space-y-2">
-                        {rowIssues.map((iss) => {
-                          const fkHeader =
-                            iss.code === "QUARANTINE_ORPHAN_FK"
-                              ? dataset.mappings.find(
-                                  (m) => m.targetField === "accountExternalId"
-                                )?.sourceHeader
-                              : undefined;
-                          return (
-                            <div key={iss.id} className="space-y-1.5 text-xs text-rose-200">
-                              <div>
-                                <span className="font-mono text-rose-300">{iss.field}:</span>{" "}
-                                {iss.message}
-                              </div>
-                              {fkHeader && validAccountOptions.length > 0 ? (
-                                <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
-                                  <span>Assign Account</span>
-                                  <select
-                                    defaultValue=""
-                                    onChange={(e) => {
-                                      if (!e.target.value) return;
-                                      updateRowCell(
-                                        activeEntity,
-                                        row.rowIndex,
-                                        fkHeader,
-                                        e.target.value
-                                      );
-                                    }}
-                                    className="rounded border border-[#94A3B8] bg-[#0B1222] px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-[#2DD4BF]"
-                                  >
-                                    <option value="">Select staged Account...</option>
-                                    {validAccountOptions.map((acc) => (
-                                      <option key={acc.externalId} value={acc.externalId}>
-                                        {acc.externalId} - {acc.companyName}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
-                              ) : null}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-2">
+                      {row.status === "QUARANTINED" ? (
+                        <div className="flex flex-wrap gap-1">
+                          {row.issueCodes.map((code) => (
+                            <QuarantineBadge key={code} code={code} />
+                          ))}
+                        </div>
+                      ) : row.status === "REPAIRED" ? (
+                        <span className="badge-pill rounded-md border border-teal-400/35 bg-teal-500/12 px-2 py-0.5 font-mono text-[11px] text-teal-300">
+                          Repaired ({rowRepairs.filter((r) => r.status === "APPROVED").length}/{rowRepairs.length})
+                        </span>
+                      ) : (
+                        <span className="badge-pill rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                          Clean
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 space-y-2 lg:col-span-5">
+                      {rowIssues.map((iss) => {
+                        const fkHeader =
+                          iss.code === "QUARANTINE_ORPHAN_FK"
+                            ? dataset.mappings.find(
+                                (m) => m.targetField === "accountExternalId"
+                              )?.sourceHeader
+                            : undefined;
+                        return (
+                          <div key={iss.id} className="space-y-1.5 text-xs text-rose-200">
+                            <div className="break-words">
+                              <span className="font-mono text-rose-300">{iss.field}:</span>{" "}
+                              {iss.message}
                             </div>
-                          );
-                        })}
-
-                        {rowRepairs.map((rep) => (
-                          <div key={rep.id} className="flex flex-wrap items-center justify-between gap-2">
-                            <DiffCell
-                              before={rep.before}
-                              after={rep.after}
-                              rule={rep.rule}
-                            />
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setRepairStatus(rep.id, "APPROVED")}
-                                className={`btn-control rounded px-2 py-0.5 text-[11px] ${
-                                  rep.status === "APPROVED"
-                                    ? "bg-[#14B8A6] font-semibold text-[#042F2E]"
-                                    : "border border-slate-700 text-slate-300 hover:border-teal-400"
-                                }`}
-                              >
-                                <Check size={12} aria-hidden="true" />
-                                Approve
-                                <span className="sr-only">
-                                  {" "}
-                                  {row.externalId} {rep.field}
-                                </span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setRepairStatus(rep.id, "REJECTED")}
-                                className={`btn-control rounded px-2 py-0.5 text-[11px] ${
-                                  rep.status === "REJECTED"
-                                    ? "bg-rose-500/25 text-rose-200 border border-rose-400/40"
-                                    : "border border-slate-700 text-slate-400 hover:text-rose-200"
-                                }`}
-                              >
-                                <X size={12} aria-hidden="true" />
-                                Reject
-                                <span className="sr-only">
-                                  {" "}
-                                  {row.externalId} {rep.field}
-                                </span>
-                              </button>
-                            </div>
+                            {fkHeader && validAccountOptions.length > 0 ? (
+                              <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                <span>Assign Account</span>
+                                <select
+                                  defaultValue=""
+                                  onChange={(e) => {
+                                    if (!e.target.value) return;
+                                    updateRowCell(
+                                      activeEntity,
+                                      row.rowIndex,
+                                      fkHeader,
+                                      e.target.value
+                                    );
+                                  }}
+                                  className="w-full max-w-[240px] rounded border border-[#94A3B8] bg-[#0B1222] px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-[#2DD4BF]"
+                                >
+                                  <option value="">Select staged Account...</option>
+                                  {validAccountOptions.map((acc) => (
+                                    <option key={acc.externalId} value={acc.externalId}>
+                                      {acc.externalId} - {acc.companyName}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                            ) : null}
                           </div>
-                        ))}
+                        );
+                      })}
 
-                        {rowIssues.length === 0 && rowRepairs.length === 0 ? (
-                          <span className="font-mono text-[11px] text-slate-400">
-                            {row.repaired.email || row.repaired.vatId || row.repaired.stage || "Validated"}
-                            {row.repaired.phone ? ` | ${row.repaired.phone}` : ""}
-                          </span>
-                        ) : null}
+                      {rowRepairs.map((rep) => (
+                        <div key={rep.id} className="flex flex-wrap items-center justify-between gap-2">
+                          <DiffCell
+                            before={rep.before}
+                            after={rep.after}
+                            rule={rep.rule}
+                          />
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setRepairStatus(rep.id, "APPROVED")}
+                              className={`btn-control rounded px-2 py-0.5 text-[11px] ${
+                                rep.status === "APPROVED"
+                                  ? "bg-[#14B8A6] font-semibold text-[#042F2E]"
+                                  : "border border-slate-700 text-slate-300 hover:border-teal-400"
+                              }`}
+                            >
+                              <Check size={12} aria-hidden="true" />
+                              Approve
+                              <span className="sr-only">
+                                {" "}
+                                {row.externalId} {rep.field}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRepairStatus(rep.id, "REJECTED")}
+                              className={`btn-control rounded px-2 py-0.5 text-[11px] ${
+                                rep.status === "REJECTED"
+                                  ? "bg-rose-500/25 text-rose-200 border border-rose-400/40"
+                                  : "border border-slate-700 text-slate-400 hover:text-rose-200"
+                              }`}
+                            >
+                              <X size={12} aria-hidden="true" />
+                              Reject
+                              <span className="sr-only">
+                                {" "}
+                                {row.externalId} {rep.field}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      ))}
 
-                        {editingCell &&
-                        editingCell.entity === activeEntity &&
-                        editingCell.rowIndex === row.rowIndex ? (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              updateRowCell(
-                                editingCell.entity,
-                                editingCell.rowIndex,
-                                editingCell.header,
-                                editingCell.value
-                              );
-                              setEditingCell(null);
-                            }}
-                            className="mt-2 flex flex-wrap items-center gap-2"
+                      {rowIssues.length === 0 && rowRepairs.length === 0 ? (
+                        <span className="block break-words font-mono text-[11px] text-slate-400">
+                          {row.repaired.email || row.repaired.vatId || row.repaired.stage || "Validated"}
+                          {row.repaired.phone ? ` | ${row.repaired.phone}` : ""}
+                        </span>
+                      ) : null}
+
+                      {editingCell &&
+                      editingCell.entity === activeEntity &&
+                      editingCell.rowIndex === row.rowIndex ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            updateRowCell(
+                              editingCell.entity,
+                              editingCell.rowIndex,
+                              editingCell.header,
+                              editingCell.value
+                            );
+                            setEditingCell(null);
+                          }}
+                          className="mt-2 flex flex-wrap items-center gap-2"
+                        >
+                          <input
+                            type="text"
+                            value={editingCell.value}
+                            onChange={(e) =>
+                              setEditingCell({ ...editingCell, value: e.target.value })
+                            }
+                            aria-label={`Edit ${editingCell.header}`}
+                            className="min-w-0 flex-1 rounded border border-teal-400/70 bg-[#0F172A] px-2.5 py-1 font-mono text-xs text-slate-100"
+                          />
+                          <button
+                            type="submit"
+                            className="btn-control rounded bg-[#14B8A6] px-2.5 py-1 text-[11px] font-semibold text-[#042F2E]"
                           >
-                            <input
-                              type="text"
-                              value={editingCell.value}
-                              onChange={(e) =>
-                                setEditingCell({ ...editingCell, value: e.target.value })
-                              }
-                              aria-label={`Edit ${editingCell.header}`}
-                              className="rounded border border-teal-400/70 bg-[#0F172A] px-2.5 py-1 font-mono text-xs text-slate-100"
-                            />
-                            <button
-                              type="submit"
-                              className="btn-control rounded bg-[#14B8A6] px-2.5 py-1 text-[11px] font-semibold text-[#042F2E]"
-                            >
-                              Save Fix
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingCell(null)}
-                              className="btn-control rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300"
-                            >
-                              Cancel
-                            </button>
-                          </form>
-                        ) : null}
-                      </td>
-                      <td className="py-3 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {primaryHeaderForFix ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditingCell({
-                                  entity: activeEntity,
-                                  rowIndex: row.rowIndex,
-                                  header: primaryHeaderForFix,
-                                  value: row.raw[primaryHeaderForFix] ?? "",
-                                })
-                              }
-                              className="btn-control rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:border-teal-400/50"
-                            >
-                              <PencilSimple size={12} aria-hidden="true" />
-                              Edit Cell
-                              <span className="sr-only"> {row.externalId}</span>
-                            </button>
-                          ) : null}
+                            Save Fix
+                          </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              dropStagedRow(activeEntity, row.rowIndex, row.externalId)
-                            }
-                            className="btn-control rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20"
+                            onClick={() => setEditingCell(null)}
+                            className="btn-control rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-300"
                           >
-                            <Trash size={12} aria-hidden="true" />
-                            Exclude
-                            <span className="sr-only"> {row.externalId}</span>
+                            Cancel
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </form>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 lg:col-span-2 lg:justify-end">
+                      {primaryHeaderForFix ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingCell({
+                              entity: activeEntity,
+                              rowIndex: row.rowIndex,
+                              header: primaryHeaderForFix,
+                              value: row.raw[primaryHeaderForFix] ?? "",
+                            })
+                          }
+                          className="btn-control rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:border-teal-400/50"
+                        >
+                          <PencilSimple size={12} aria-hidden="true" />
+                          Edit Cell
+                          <span className="sr-only"> {row.externalId}</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          dropStagedRow(activeEntity, row.rowIndex, row.externalId)
+                        }
+                        className="btn-control rounded border border-rose-500/35 bg-rose-500/10 px-2.5 py-1 text-[11px] text-rose-200 hover:bg-rose-500/20"
+                      >
+                        <Trash size={12} aria-hidden="true" />
+                        Exclude
+                        <span className="sr-only"> {row.externalId}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
