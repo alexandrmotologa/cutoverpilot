@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const WorkspaceIdSchema = z
+  .string()
+  .regex(/^[a-zA-Z0-9_-]{3,64}$/, "Workspace ID must be 3 to 64 alphanumeric, underscore, or hyphen characters.");
+
 export const EntityKindSchema = z.enum(["accounts", "contacts", "deals"]);
 export type EntityKind = z.infer<typeof EntityKindSchema>;
 
@@ -113,6 +117,7 @@ export const AuditSummarySchema = z.object({
   repairedRows: z.number().int().nonnegative(),
   approvedRepairedRows: z.number().int().nonnegative(),
   pendingRepairsCount: z.number().int().nonnegative(),
+  rejectedRepairsCount: z.number().int().nonnegative(),
   quarantinedRows: z.number().int().nonnegative(),
   unresolvedQuarantineCount: z.number().int().nonnegative(),
   orphanFkCount: z.number().int().nonnegative(),
@@ -200,7 +205,7 @@ export const WorkspaceMetricsSchema = z.object({
 export type WorkspaceMetrics = z.infer<typeof WorkspaceMetricsSchema>;
 
 export const WorkspaceStateSchema = z.object({
-  workspaceId: z.string().min(1),
+  workspaceId: WorkspaceIdSchema,
   version: z.number().int().positive(),
   activeTargetProfile: TargetProfileIdSchema,
   policy: CutoverPolicySchema,

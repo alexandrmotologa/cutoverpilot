@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   UploadSimple,
   Sparkle,
@@ -50,12 +50,85 @@ export default function DryRunWorkbenchPage() {
     value: string;
   } | null>(null);
 
-  const { activeRun } = state;
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const f = params.get("filter");
+    if (f === "QUARANTINED" || f === "REPAIRED" || f === "CLEAN") {
+      Promise.resolve().then(() => setFilterMode(f));
+    }
+  }, []);
+
+  const { activeRun, policy } = state;
   const { audit } = activeRun;
   const profile = TARGET_PROFILES[activeRun.targetProfile];
   const dataset = activeRun.datasets[activeEntity];
   const entityReport = audit.entityReports[activeEntity];
   const targetFieldSpecs = profile.fields[activeEntity];
+
+  const validAccountOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: Array<{ externalId: string; companyName: string }> = [];
+    for (const row of audit.entityReports.accounts.auditedRows) {
+      const id = (row.repaired.externalId ?? "").trim();
+      if (!id || seen.has(id.toLowerCase())) continue;
+      seen.add(id.toLowerCase());
+      options.push({
+        externalId: id,
+        companyName: row.repaired.companyName || id,
+      });
+    }
+    return options;
+  }, [audit.entityReports.accounts.auditedRows]);
+
+  const missingOrTypeCount = useMemo(
+    () =>
+      audit.issues.filter(
+        (i) =>
+          i.code === "QUARANTINE_MISSING_REQUIRED" ||
+          i.code === "QUARANTINE_INVALID_TYPE" ||
+          i.code === "INVALID_PHONE_E164"
+      ).length,
+    [audit.issues]
+  );
+
+  const sixPassStrip = [
+    {
+      label: "Pass 1: Required & Types",
+      ok: missingOrTypeCount === 0,
+      detail: missingOrTypeCount === 0 ? "Clear" : `${missingOrTypeCount} flagged`,
+    },
+    {
+      label: "Pass 2: FK Integrity",
+      ok: audit.orphanFkCount === 0,
+      detail:
+        audit.orphanFkCount === 0
+          ? "Clear"
+          : `${audit.orphanFkCount} orphan (${policy.strictFkMode ? "blocking" : "advisory"})`,
+    },
+    {
+      label: "Pass 3: Natural Keys",
+      ok: audit.duplicateCount === 0,
+      detail: audit.duplicateCount === 0 ? "Clear" : `${audit.duplicateCount} dupes`,
+    },
+    {
+      label: "Pass 4: Date Locale",
+      ok: audit.ambiguousDateCount === 0,
+      detail: audit.ambiguousDateCount === 0 ? "Clear" : `${audit.ambiguousDateCount} ambiguous`,
+    },
+    {
+      label: "Pass 5: UTF-8 & E.164",
+      ok: audit.pendingRepairsCount === 0 && (audit.rejectedRepairsCount ?? 0) === 0,
+      detail:
+        audit.pendingRepairsCount === 0 && (audit.rejectedRepairsCount ?? 0) === 0
+          ? `${audit.approvedRepairedRows} approved`
+          : `${audit.pendingRepairsCount} pending / ${audit.rejectedRepairsCount ?? 0} rejected`,
+    },
+    {
+      label: "Pass 6: Readiness Gate",
+      ok: audit.gateStatus === "GO_READY",
+      detail: `${audit.readinessPct.toFixed(1)}% / ${policy.goThresholdPct}%`,
+    },
+  ];
 
   const handleFileUpload = async (
     entity: EntityKind,
@@ -182,6 +255,26 @@ export default function DryRunWorkbenchPage() {
               </div>
             );
           })}
+        </div>
+
+        {/* Compact 6-Pass Audit Strip */}
+        <div
+          aria-label="6-pass audit summary"
+          className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6"
+        >
+          {sixPassStrip.map((pass) => (
+            <div
+              key={pass.label}
+              className={`rounded-lg border px-3 py-2 text-xs ${
+                pass.ok
+                  ? "border-teal-500/30 bg-teal-500/8 text-teal-200"
+                  : "border-amber-500/35 bg-amber-500/10 text-amber-200"
+              }`}
+            >
+              <p className="font-medium text-slate-200">{pass.label}</p>
+              <p className="mt-0.5 font-mono text-[11px] tabular-nums">{pass.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -405,12 +498,47 @@ export default function DryRunWorkbenchPage() {
                         )}
                       </td>
                       <td className="py-3 pr-3 space-y-2">
-                        {rowIssues.map((iss) => (
-                          <div key={iss.id} className="text-xs text-rose-200">
-                            <span className="font-mono text-rose-300">{iss.field}:</span>{" "}
-                            {iss.message}
-                          </div>
-                        ))}
+                        {rowIssues.map((iss) => {
+                          const fkHeader =
+                            iss.code === "QUARANTINE_ORPHAN_FK"
+                              ? dataset.mappings.find(
+                                  (m) => m.targetField === "accountExternalId"
+                                )?.sourceHeader
+                              : undefined;
+                          return (
+                            <div key={iss.id} className="space-y-1.5 text-xs text-rose-200">
+                              <div>
+                                <span className="font-mono text-rose-300">{iss.field}:</span>{" "}
+                                {iss.message}
+                              </div>
+                              {fkHeader && validAccountOptions.length > 0 ? (
+                                <label className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                  <span>Assign Account</span>
+                                  <select
+                                    defaultValue=""
+                                    onChange={(e) => {
+                                      if (!e.target.value) return;
+                                      updateRowCell(
+                                        activeEntity,
+                                        row.rowIndex,
+                                        fkHeader,
+                                        e.target.value
+                                      );
+                                    }}
+                                    className="rounded border border-[#94A3B8] bg-[#0B1222] px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-[#2DD4BF]"
+                                  >
+                                    <option value="">Select staged Account...</option>
+                                    {validAccountOptions.map((acc) => (
+                                      <option key={acc.externalId} value={acc.externalId}>
+                                        {acc.externalId} - {acc.companyName}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
+                              ) : null}
+                            </div>
+                          );
+                        })}
 
                         {rowRepairs.map((rep) => (
                           <div key={rep.id} className="flex flex-wrap items-center justify-between gap-2">

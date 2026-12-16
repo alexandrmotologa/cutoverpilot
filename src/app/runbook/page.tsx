@@ -114,6 +114,11 @@ export default function RunbookPage() {
 
   const dualSigned =
     Boolean(signOff.solutionsEngineerSignedAt) && Boolean(signOff.clientSponsorSignedAt);
+  const canSealManifest =
+    audit.gateStatus === "GO_READY" &&
+    signOff.backupSnapshotVerified &&
+    signOff.rollbackWindowConfirmed &&
+    dualSigned;
 
   return (
     <div className="space-y-6">
@@ -134,7 +139,16 @@ export default function RunbookPage() {
             <button
               type="button"
               onClick={() => void sealCutoverManifest()}
-              className="btn-control rounded-lg bg-[#14B8A6] px-3.5 py-2 text-xs font-semibold text-[#042F2E] hover:bg-teal-300"
+              title={
+                canSealManifest
+                  ? "Compute SHA-256 dataset manifest"
+                  : "Requires Go Ready status, verified checklist, and dual sign-off"
+              }
+              className={`btn-control rounded-lg px-3.5 py-2 text-xs font-semibold ${
+                canSealManifest
+                  ? "bg-[#14B8A6] text-[#042F2E] hover:bg-teal-300"
+                  : "border border-slate-600 bg-slate-800 text-slate-200 hover:border-amber-400/60"
+              }`}
             >
               <LockKey size={14} aria-hidden="true" />
               Seal SHA-256 Manifest

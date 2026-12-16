@@ -38,7 +38,7 @@ const MOJIBAKE_REPLACEMENTS: Array<[string, string]> = [
   ["Ã¡", "á"],
   ["Ã±", "ñ"],
   ["Å¡", "š"],
-  ["Å ", "Š"],
+  ["Ã…Â ", "Š"],
   ["Ä‡", "ć"],
   ["ÄŒ", "Č"],
   ["Ä", "č"],
@@ -121,12 +121,21 @@ export function normalizePhoneE164(
   countryCode: string,
   fallbackCountry = "MD"
 ): { ok: true; value: string; changed: boolean } | { ok: false; reason: string } {
-  const trimmed = rawPhone.trim();
+  let trimmed = rawPhone.trim();
   if (!trimmed) {
     return { ok: true, value: "", changed: false };
   }
 
-  // Reject values containing alphabetic letters (except optional ext notation)
+  trimmed = trimmed
+    .replace(/^(tel|phone|mob|mobile)\s*:\s*/i, "")
+    .replace(/\s*(ext\.?|x|#)\s*\d+$/i, "")
+    .trim();
+
+  if (!trimmed) {
+    return { ok: false, reason: "Phone value is empty after prefix cleanup." };
+  }
+
+  // Reject values containing alphabetic letters
   if (/[a-zA-Z]/.test(trimmed)) {
     return { ok: false, reason: "Phone value contains non-numeric characters." };
   }

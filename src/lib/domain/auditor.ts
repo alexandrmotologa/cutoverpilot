@@ -49,11 +49,41 @@ function isValidEmail(value: string): boolean {
 }
 
 function parseNumericAmount(value: string): number | null {
-  const normalized = value.replace(/[,\s€$£]/g, "").trim();
-  if (!normalized) return null;
+  const cleaned = value.replace(/[\s€$£]/g, "").trim();
+  if (!cleaned) return null;
+
+  let normalized = cleaned;
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+
+  if (lastComma !== -1 && lastDot !== -1) {
+    if (lastComma > lastDot) {
+      // European grouping: 48.500,50 -> 48500.50
+      normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    } else {
+      // US grouping: 48,500.50 -> 48500.50
+      normalized = cleaned.replace(/,/g, "");
+    }
+  } else if (lastComma !== -1) {
+    // Single or multiple commas without dots: treat 1-2 trailing digits as decimal separator
+    if (/,\d{1,2}$/.test(cleaned) && cleaned.indexOf(",") === lastComma) {
+      normalized = cleaned.replace(",", ".");
+    } else {
+      normalized = cleaned.replace(/,/g, "");
+    }
+  }
+
   const num = Number(normalized);
   if (!Number.isFinite(num) || num < 0) return null;
   return num;
+}
+
+function parseComparableTimestamp(raw?: string): number {
+  if (!raw) return -1;
+  const trimmed = raw.trim();
+  if (!trimmed) return -1;
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? -1 : parsed;
 }
 
 export function runSixPassAudit(input: RunAuditInput): AuditSummary {
@@ -184,10 +214,63 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
       dateAnalyses.set(spec.key, analyzeDateColumn(colValues, input.policy.dateLocale));
     }
 
-    // Pass 3 preparation: track natural keys for duplicate detection
+    // Pass 3 preparation: newest-wins duplicate detection using updatedAt
+    const duplicateHits = new Map<
+      number,
+      Array<{ field: string; value: string; winnerRowIndex: number }>
+    >();
+
+    const registerDuplicateKey = (
+      map: Map<string, number>,
+      key: string,
+      rowIndex: number,
+      field: string,
+      value: string
+    ) => {
+      if (!key) return;
+      const existingIdx = map.get(key);
+      if (existingIdx === undefined) {
+        map.set(key, rowIndex);
+        return;
+      }
+
+      const existingTs = parseComparableTimestamp(mappedRows[existingIdx]?.updatedAt);
+      const currentTs = parseComparableTimestamp(mappedRows[rowIndex]?.updatedAt);
+
+      if (currentTs > existingTs) {
+        map.set(key, rowIndex);
+        const list = duplicateHits.get(existingIdx) ?? [];
+        list.push({ field, value, winnerRowIndex: rowIndex });
+        duplicateHits.set(existingIdx, list);
+      } else {
+        const list = duplicateHits.get(rowIndex) ?? [];
+        list.push({ field, value, winnerRowIndex: existingIdx });
+        duplicateHits.set(rowIndex, list);
+      }
+    };
+
     const seenExternalIds = new Map<string, number>();
     const seenEmails = new Map<string, number>();
     const seenVats = new Map<string, number>();
+
+    for (let idx = 0; idx < mappedRows.length; idx++) {
+      const m = mappedRows[idx];
+      const extKey = (m.externalId ?? "").trim().toLowerCase();
+      registerDuplicateKey(seenExternalIds, extKey, idx, "externalId", (m.externalId ?? "").trim());
+
+      if (entity === "accounts") {
+        const vatRaw = (m.vatId ?? "").trim();
+        const vatKey = normalizeVatKey(vatRaw);
+        registerDuplicateKey(seenVats, vatKey, idx, "vatId", vatRaw);
+      }
+
+      if (entity === "contacts") {
+        const emailRaw = (m.email ?? "").trim().toLowerCase();
+        if (emailRaw && isValidEmail(emailRaw)) {
+          registerDuplicateKey(seenEmails, emailRaw, idx, "email", emailRaw);
+        }
+      }
+    }
 
     const auditedRows: AuditedRow[] = [];
     let cleanRows = 0;
@@ -203,6 +286,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
       const mapped = mappedRows[rowIndex];
       const repaired: Record<string, string> = { ...mapped };
       const rowIssueCodes = new Set<QuarantineCode>();
+      let rowHasBlockingQuarantine = false;
       const rowRepairIds: string[] = [];
 
       const externalId = (mapped.externalId ?? "").trim();
@@ -250,6 +334,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
         const val = (repaired[spec.key] ?? "").trim();
         if (spec.required && !val) {
           rowIssueCodes.add("QUARANTINE_MISSING_REQUIRED");
+          rowHasBlockingQuarantine = true;
           createIssue({
             entity,
             rowIndex,
@@ -265,6 +350,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
 
         if (val && spec.type === "email" && !isValidEmail(val)) {
           rowIssueCodes.add("QUARANTINE_INVALID_TYPE");
+          rowHasBlockingQuarantine = true;
           createIssue({
             entity,
             rowIndex,
@@ -281,6 +367,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
           const parsedAmt = parseNumericAmount(val);
           if (parsedAmt === null) {
             rowIssueCodes.add("QUARANTINE_INVALID_TYPE");
+            rowHasBlockingQuarantine = true;
             createIssue({
               entity,
               rowIndex,
@@ -314,82 +401,30 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
           });
           if (!iss.resolved) {
             orphanFkCount++;
-          }
-        }
-      }
-
-      // Pass 3: Duplicate Natural Keys
-      if (externalId) {
-        const extKey = externalId.toLowerCase();
-        if (seenExternalIds.has(extKey)) {
-          rowIssueCodes.add("DUPLICATE_ENTITY");
-          const firstIdx = seenExternalIds.get(extKey)!;
-          const iss = createIssue({
-            entity,
-            rowIndex,
-            externalId,
-            code: "DUPLICATE_ENTITY",
-            field: "externalId",
-            value: externalId,
-            message: `Duplicate externalId "${externalId}" collides with row #${firstIdx + 1}.`,
-            blocking: true,
-          });
-          if (!iss.resolved) {
-            duplicateCount++;
-          }
-        } else {
-          seenExternalIds.set(extKey, rowIndex);
-        }
-      }
-
-      if (entity === "accounts") {
-        const vatRaw = (repaired.vatId ?? "").trim();
-        const vatKey = normalizeVatKey(vatRaw);
-        if (vatKey) {
-          if (seenVats.has(vatKey)) {
-            rowIssueCodes.add("DUPLICATE_ENTITY");
-            const firstIdx = seenVats.get(vatKey)!;
-            const iss = createIssue({
-              entity,
-              rowIndex,
-              externalId,
-              code: "DUPLICATE_ENTITY",
-              field: "vatId",
-              value: vatRaw,
-              message: `Normalized VAT/IDNO "${vatKey}" (${vatRaw}) duplicates row #${firstIdx + 1}.`,
-              blocking: true,
-            });
-            if (!iss.resolved) {
-              duplicateCount++;
+            if (input.policy.strictFkMode) {
+              rowHasBlockingQuarantine = true;
             }
-          } else {
-            seenVats.set(vatKey, rowIndex);
           }
         }
       }
 
-      if (entity === "contacts") {
-        const emailKey = (repaired.email ?? "").trim().toLowerCase();
-        if (emailKey && isValidEmail(emailKey)) {
-          if (seenEmails.has(emailKey)) {
-            rowIssueCodes.add("DUPLICATE_ENTITY");
-            const firstIdx = seenEmails.get(emailKey)!;
-            const iss = createIssue({
-              entity,
-              rowIndex,
-              externalId,
-              code: "DUPLICATE_ENTITY",
-              field: "email",
-              value: emailKey,
-              message: `Contact email "${emailKey}" duplicates row #${firstIdx + 1}.`,
-              blocking: true,
-            });
-            if (!iss.resolved) {
-              duplicateCount++;
-            }
-          } else {
-            seenEmails.set(emailKey, rowIndex);
-          }
+      // Pass 3: Duplicate Natural Keys (newest updatedAt wins)
+      const rowDuplicates = duplicateHits.get(rowIndex) ?? [];
+      for (const dup of rowDuplicates) {
+        rowIssueCodes.add("DUPLICATE_ENTITY");
+        rowHasBlockingQuarantine = true;
+        const iss = createIssue({
+          entity,
+          rowIndex,
+          externalId,
+          code: "DUPLICATE_ENTITY",
+          field: dup.field,
+          value: dup.value,
+          message: `Duplicate ${dup.field} "${dup.value}" collides with newer row #${dup.winnerRowIndex + 1}.`,
+          blocking: true,
+        });
+        if (!iss.resolved) {
+          duplicateCount++;
         }
       }
 
@@ -406,6 +441,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
         if (!dateRes.ok) {
           if (dateRes.ambiguous) {
             rowIssueCodes.add("AMBIGUOUS_DATE_LOCALE");
+            rowHasBlockingQuarantine = true;
             const iss = createIssue({
               entity,
               rowIndex,
@@ -421,6 +457,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
             }
           } else {
             rowIssueCodes.add("QUARANTINE_INVALID_TYPE");
+            rowHasBlockingQuarantine = true;
             createIssue({
               entity,
               rowIndex,
@@ -469,6 +506,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
         );
         if (!phoneRes.ok) {
           rowIssueCodes.add("INVALID_PHONE_E164");
+          rowHasBlockingQuarantine = true;
           createIssue({
             entity,
             rowIndex,
@@ -494,15 +532,21 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
         }
       }
 
-      // Classify row outcome
+      // Revert any explicitly REJECTED repairs so clean exports preserve original value
       const rowRepairs = rowRepairIds
         .map((id) => allRepairs.find((r) => r.id === id))
         .filter((r): r is RepairDiff => Boolean(r));
+      for (const rep of rowRepairs) {
+        if (rep.status === "REJECTED") {
+          repaired[rep.field] = rep.before;
+        }
+      }
+
       const allRowRepairsApproved =
         rowRepairs.length > 0 && rowRepairs.every((r) => r.status === "APPROVED");
 
       let status: AuditedRow["status"] = "CLEAN";
-      if (rowIssueCodes.size > 0) {
+      if (rowHasBlockingQuarantine) {
         status = "QUARANTINED";
         quarantinedRows++;
       } else if (rowRepairs.length > 0) {
@@ -576,7 +620,8 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
     entityReports.deals.ambiguousDateCount;
 
   const pendingRepairsCount = allRepairs.filter((r) => r.status === "PENDING").length;
-  const unresolvedQuarantineCount = allIssues.filter((i) => !i.resolved).length;
+  const rejectedRepairsCount = allRepairs.filter((r) => r.status === "REJECTED").length;
+  const unresolvedQuarantineCount = allIssues.filter((i) => i.blocking && !i.resolved).length;
 
   const rawReadiness =
     (100 * (cleanRows + approvedRepairedRows)) / Math.max(1, totalRows);
@@ -593,12 +638,17 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
   }
   if (unresolvedQuarantineCount > 0) {
     gateBlockReasons.push(
-      `${unresolvedQuarantineCount} quarantine issue(s) require resolution or exclusion.`
+      `${unresolvedQuarantineCount} blocking quarantine issue(s) require remediation or exclusion.`
     );
   }
   if (pendingRepairsCount > 0) {
     gateBlockReasons.push(
       `${pendingRepairsCount} automated UTF-8/E.164/ISO repair diff(s) await human approval.`
+    );
+  }
+  if (rejectedRepairsCount > 0) {
+    gateBlockReasons.push(
+      `${rejectedRepairsCount} repair diff(s) were rejected; edit the affected cell manually or re-approve.`
     );
   }
   if (readinessPct < input.policy.goThresholdPct) {
@@ -616,6 +666,7 @@ export function runSixPassAudit(input: RunAuditInput): AuditSummary {
     repairedRows,
     approvedRepairedRows,
     pendingRepairsCount,
+    rejectedRepairsCount,
     quarantinedRows,
     unresolvedQuarantineCount,
     orphanFkCount,

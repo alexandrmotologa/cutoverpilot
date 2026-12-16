@@ -4,22 +4,23 @@ import {
   loadWorkspaceFromSupabase,
   saveWorkspaceToSupabase,
 } from "@/lib/storage/supabase-server";
-import { WorkspaceStateSchema } from "@/lib/storage/types";
+import { WorkspaceIdSchema, WorkspaceStateSchema } from "@/lib/storage/types";
 
 export async function GET(req: NextRequest) {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ mode: "local", workspace: null });
   }
 
-  const workspaceId = req.nextUrl.searchParams.get("workspaceId")?.trim();
-  if (!workspaceId) {
+  const rawId = req.nextUrl.searchParams.get("workspaceId")?.trim() ?? "";
+  const idCheck = WorkspaceIdSchema.safeParse(rawId);
+  if (!idCheck.success) {
     return NextResponse.json(
-      { error: "workspaceId query parameter is required." },
+      { error: idCheck.error.issues[0]?.message || "Valid workspaceId query parameter is required." },
       { status: 400 }
     );
   }
 
-  const workspace = await loadWorkspaceFromSupabase(workspaceId);
+  const workspace = await loadWorkspaceFromSupabase(idCheck.data);
   return NextResponse.json({
     mode: "supabase",
     workspace,

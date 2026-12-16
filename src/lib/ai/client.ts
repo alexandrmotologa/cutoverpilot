@@ -154,6 +154,36 @@ async function callOpenAiMapping(
   return JSON.parse(text);
 }
 
+async function callAnthropicMapping(
+  apiKey: string,
+  prompt: string
+): Promise<unknown> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-3-5-haiku-latest",
+      max_tokens: 1024,
+      temperature: 0.1,
+      system: "You are a CRM schema mapping engine. Respond with valid JSON only.",
+      messages: [{ role: "user", content: prompt }],
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) {
+    throw new Error(`Anthropic API returned ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    content?: Array<{ type?: string; text?: string }>;
+  };
+  const text = data.content?.find((c) => c.type === "text")?.text ?? "{}";
+  return JSON.parse(text);
+}
+
 function sanitizeValidatedMappings(
   headers: string[],
   entity: EntityKind,
@@ -241,7 +271,9 @@ export async function inferColumnMappings(
     const rawJson =
       resolved.provider === "openai"
         ? await callOpenAiMapping(resolved.apiKey, prompt)
-        : await callGeminiMapping(resolved.apiKey, prompt);
+        : resolved.provider === "anthropic"
+          ? await callAnthropicMapping(resolved.apiKey, prompt)
+          : await callGeminiMapping(resolved.apiKey, prompt);
 
     const parsed = AiResponsePayloadSchema.safeParse(rawJson);
     if (!parsed.success) {

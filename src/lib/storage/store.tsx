@@ -211,7 +211,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         audit,
         mappingSource: overrides?.mappingSource ?? base.activeRun.mappingSource,
         mappingProvider: overrides?.mappingProvider ?? base.activeRun.mappingProvider,
-        manifestSha256: audit.gateStatus === "GO_READY" ? base.activeRun.manifestSha256 : "",
+        manifestSha256: "",
         updatedAt: now,
       };
 
@@ -635,6 +635,25 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
 
+    const { signOff } = state;
+    if (!signOff.backupSnapshotVerified || !signOff.rollbackWindowConfirmed) {
+      pushToast({
+        tone: "warning",
+        title: "Pre-flight checklist incomplete",
+        detail: "Confirm target CRM snapshot backup and rollback window before sealing.",
+      });
+      return null;
+    }
+
+    if (!signOff.solutionsEngineerSignedAt || !signOff.clientSponsorSignedAt) {
+      pushToast({
+        tone: "warning",
+        title: "Dual human sign-off required",
+        detail: "Both Solutions Engineer and Client Sponsor must sign before sealing SHA-256.",
+      });
+      return null;
+    }
+
     setBusyAction("Computing SHA-256 manifest...");
     try {
       const sha = await computeRunManifestSha256(
@@ -675,7 +694,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setBusyAction(null);
     }
-  }, [commit, pushToast, state.activeRun, state.policy.strictFormulaNeutralization]);
+  }, [commit, pushToast, state]);
 
   const dispatchWarRoomWebhook = useCallback(async (): Promise<boolean> => {
     if (!webhookUrl.trim()) {

@@ -269,12 +269,26 @@ export default function CommandCenterPage() {
               </div>
 
               {audit.gateBlockReasons.length > 0 ? (
-                <p className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-200">
-                  {audit.gateBlockReasons[0]}
-                </p>
+                <div className="space-y-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-200">
+                  <ul className="space-y-1">
+                    {audit.gateBlockReasons.map((reason) => (
+                      <li key={reason} className="flex items-start gap-1.5">
+                        <span aria-hidden="true">-</span>
+                        <span>{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <Link
+                    href="/dry-run?filter=QUARANTINED"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-teal-300 hover:underline"
+                  >
+                    Review blockers in Dry-Run Workbench
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </Link>
+                </div>
               ) : (
                 <p className="rounded-md border border-teal-500/30 bg-teal-500/10 px-2.5 py-1.5 text-xs text-teal-200">
-                  All 6 dry-run passes clear. Ready for dual sign-off.
+                  All 6 dry-run passes clear. Ready for dual sign-off on Runbook.
                 </p>
               )}
             </div>

@@ -16,12 +16,22 @@ describe("Deterministic mojibake, E.164, VAT, and date-locale repairs", () => {
     const cedilla = repairMojibakeAndWhitespace("Ştefan Ţurcanu");
     expect(cedilla.value).toBe("Ștefan Țurcanu");
     expect(cedilla.changedByMojibake).toBe(true);
+
+    // Valid Nordic Å followed by space/letters must not be corrupted into Š
+    const nordic = repairMojibakeAndWhitespace("Århus Logistics ApS");
+    expect(nordic.value).toBe("Århus Logistics ApS");
+    expect(nordic.changedByMojibake).toBe(false);
   });
 
-  it("normalizes local phones into E.164 using entity country code and rejects invalid values", () => {
+  it("normalizes local phones including tel: prefix and extensions into E.164", () => {
     expect(normalizePhoneE164("069 123 456", "MD")).toEqual({
       ok: true,
       value: "+37369123456",
+      changed: true,
+    });
+    expect(normalizePhoneE164("tel: 0722-415-890 ext. 12", "RO")).toEqual({
+      ok: true,
+      value: "+40722415890",
       changed: true,
     });
     expect(normalizePhoneE164("0722-415-890", "RO")).toEqual({

@@ -79,7 +79,13 @@ export async function loadWorkspaceFromSupabase(
     version: ws.version,
     activeTargetProfile: ws.active_target_profile,
     policy: ws.policy,
-    activeRun: ws.active_run,
+    activeRun: {
+      ...ws.active_run,
+      audit: {
+        ...ws.active_run.audit,
+        rejectedRepairsCount: ws.active_run.audit.rejectedRepairsCount ?? 0,
+      },
+    },
     signOff: ws.signoff,
     auditLog: auditRaw.map((a) => ({
       id: String(a.id),
