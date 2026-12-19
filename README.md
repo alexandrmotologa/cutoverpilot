@@ -34,20 +34,20 @@ B2B CRM and ERP cutovers frequently fail after import due to unverified legacy C
 
 ## Ecosystem positioning (0% overlap)
 
-A review of existing repositories in `B:\workgit` confirms zero functional overlap with `cutoverpilot`:
+Comparison against companion public repositories confirms zero functional overlap with `cutoverpilot`:
 
 | Project | Domain and Scope | Difference from `cutoverpilot` |
 |---|---|---|
-| `schemadoctor` | Streaming JSON repair reverse proxy for LLM outputs | Operates on live token streams, not multi-entity CRM CSV migrations |
-| `branchdb` | Ephemeral PostgreSQL database branching for dev/test | Manages SQL database snapshots, not business entity record hygiene |
-| `schemaguard` | Static SQL DDL migration analyzer (SARIF) | Lints SQL table definitions, not operational `Accounts`/`Contacts`/`Deals` CSVs |
-| `tablerip` | Financial table extraction from PDFs and HTML | Extracts tables from unstructured documents rather than validating CRM cutovers |
-| `brief2scope` | Agency project brief WBS and margin scoping | Estimates project budgets, not data migration readiness |
-| `reconcileai` | Three-way AP invoice, PO, and receipt matching | Reconciles accounting documents rather than CRM entity cutovers |
-| `syncloom` | Sub-20ms Postgres logical replication (`pgoutput`) | Streams runtime DB changes rather than pre-cutover CSV quarantine and sign-off |
-| `gridpipe` | OpenXML XLSX processing engine | Manipulates spreadsheet binaries rather than cross-entity FK and Go/No-Go gating |
-| `uploadgate` | Low-memory resumable binary upload gateway | Handles chunked file transport rather than domain-specific record repair |
-| `releasecraft` | Semantic Git release manager | Automates repository changelogs rather than operational CRM cutovers |
+| [schemadoctor](https://github.com/alexandrmotologa/schemadoctor) | Streaming JSON repair reverse proxy for LLM outputs | Operates on live token streams, not multi-entity CRM CSV migrations |
+| [branchdb](https://github.com/alexandrmotologa/branchdb) | Ephemeral PostgreSQL database branching for dev/test | Manages SQL database snapshots, not business entity record hygiene |
+| [schemaguard](https://github.com/alexandrmotologa/schemaguard) | Static SQL DDL migration analyzer (SARIF) | Lints SQL table definitions, not operational `Accounts`/`Contacts`/`Deals` CSVs |
+| [tablerip](https://github.com/alexandrmotologa/tablerip) | Financial table extraction from PDFs and HTML | Extracts tables from unstructured documents rather than validating CRM cutovers |
+| [brief2scope](https://github.com/alexandrmotologa/brief2scope) | Agency project brief WBS and margin scoping | Estimates project budgets, not data migration readiness |
+| [reconcileai](https://github.com/alexandrmotologa/reconcileai) | Three-way AP invoice, PO, and receipt matching | Reconciles accounting documents rather than CRM entity cutovers |
+| [syncloom](https://github.com/alexandrmotologa/syncloom) | Sub-20ms Postgres logical replication (`pgoutput`) | Streams runtime DB changes rather than pre-cutover CSV quarantine and sign-off |
+| [gridpipe](https://github.com/alexandrmotologa/gridpipe) | OpenXML XLSX processing engine | Manipulates spreadsheet binaries rather than cross-entity FK and Go/No-Go gating |
+| [uploadgate](https://github.com/alexandrmotologa/uploadgate) | Low-memory resumable binary upload gateway | Handles chunked file transport rather than domain-specific record repair |
+| [releasecraft](https://github.com/alexandrmotologa/releasecraft) | Semantic Git release manager | Automates repository changelogs rather than operational CRM cutovers |
 
 ## Core capabilities
 

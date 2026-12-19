@@ -1,5 +1,5 @@
 -- Standalone Supabase migration script for cutoverpilot.
--- Run in Supabase SQL Editor or apply via Supabase MCP on testeazycode-apps (sudzuehzbxdtnhyhgrxn).
+-- Run in Supabase SQL Editor or apply via Supabase MCP on Supabase Postgres.
 -- Required server env vars:
 --   SUPABASE_URL, SUPABASE_API_KEY, CUTOVERPILOT_SERVER_DB_SECRET
 

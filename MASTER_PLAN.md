@@ -12,18 +12,18 @@ When B2B teams migrate customer, contact, and deal data from legacy spreadsheets
 2. Corrupted formatting and locale encoding: Unvalidated phone strings, Windows-1250 mojibake breaking Romanian and European diacritics (`ș/ț`), and mixed `DD/MM/YYYY` vs. `MM/DD/YYYY` date rows corrupt reporting once imported live.
 3. Irreversible live imports without dry-run gates: Implementation engineers lack a dry-run quarantine board, deterministic rollback pack, and dual customer/engineer Go/No-Go sign-off before switching production traffic.
 
-### 1.2 Ecosystem Audit Across `B:\workgit` (0% Overlap)
-An audit of the existing repositories in `B:\workgit` confirms zero functional overlap with `cutoverpilot`:
-- `schemadoctor`: Streaming JSON self-healing reverse proxy and incremental AST repair engine for LLMs and local SLMs.
-- `branchdb`: Ephemeral Postgres database branching and snapshot tooling for developer environments.
-- `schemaguard`: Static SQL DDL migration analyzer emitting SARIF diagnostics.
-- `tablerip`: Go financial table extraction and arithmetic reconciliation engine for PDF and HTML documents.
-- `brief2scope`: Agency project brief to role WBS, gross margin guard, and Statement of Work estimator.
-- `reconcileai`: Three-way accounts payable document matching between invoices, purchase orders, and receipts.
-- `syncloom`: Sub-20ms PostgreSQL logical replication (`pgoutput`) CDC propagation engine.
-- `gridpipe`: Native OpenXML XLSX spreadsheet processing engine.
-- `uploadgate`: Low-memory resumable binary file upload gateway.
-- `releasecraft`: Semantic Git release manager and changelog generator.
+### 1.2 Ecosystem Positioning (0% Overlap)
+Comparison against companion public repositories confirms zero functional overlap with `cutoverpilot`:
+- [schemadoctor](https://github.com/alexandrmotologa/schemadoctor): Streaming JSON self-healing reverse proxy and incremental AST repair engine for LLMs and local SLMs.
+- [branchdb](https://github.com/alexandrmotologa/branchdb): Ephemeral Postgres database branching and snapshot tooling for developer environments.
+- [schemaguard](https://github.com/alexandrmotologa/schemaguard): Static SQL DDL migration analyzer emitting SARIF diagnostics.
+- [tablerip](https://github.com/alexandrmotologa/tablerip): Go financial table extraction and arithmetic reconciliation engine for PDF and HTML documents.
+- [brief2scope](https://github.com/alexandrmotologa/brief2scope): Agency project brief to role WBS, gross margin guard, and Statement of Work estimator.
+- [reconcileai](https://github.com/alexandrmotologa/reconcileai): Three-way accounts payable document matching between invoices, purchase orders, and receipts.
+- [syncloom](https://github.com/alexandrmotologa/syncloom): Sub-20ms PostgreSQL logical replication (`pgoutput`) CDC propagation engine.
+- [gridpipe](https://github.com/alexandrmotologa/gridpipe): Native OpenXML XLSX spreadsheet processing engine.
+- [uploadgate](https://github.com/alexandrmotologa/uploadgate): Low-memory resumable binary file upload gateway.
+- [releasecraft](https://github.com/alexandrmotologa/releasecraft): Semantic Git release manager and changelog generator.
 - `cutoverpilot` (this project): Automates operational business-entity CSV migrations (`Accounts`, `Contacts`, `Open Deals`). It infers target CRM schema mappings using dual AI and deterministic header matching, runs a 6-pass dry-run audit (required fields, orphan FK detection, normalized VAT/email deduplication, column-wide date-locale ambiguity detection, mojibake and E.164 phone repairs, readiness scoring), quarantines defective rows for review, enforces explicit Solutions Lead and Client Sponsor Go/No-Go sign-off, and outputs clean import CSVs, quarantine CSVs, a SHA-256 dataset manifest, and an A4 cutover/rollback runbook.
 
 ### 1.3 Portfolio, GitHub and Social Positioning
@@ -65,8 +65,8 @@ An audit of the existing repositories in `B:\workgit` confirms zero functional o
              v                                                 v
 +-------------------------------+         +-----------------------------+
 |  Supabase Postgres + Outbox   |         |  Go/No-Go Sign-Off & Export |
-|  - testeazycode org (isolated |         |  - Approve Auto-Repairs     |
-|    cutoverpilot_* tables+RLS) |         |  - Clean Import CSV + SHA   |
+|  - Isolated cutoverpilot_*    |         |  - Approve Auto-Repairs     |
+|    tables with RLS enabled    |         |  - Clean Import CSV + SHA   |
 |  - Rate Limits & Audit Log    |         |  - A4 Cutover/Rollback Plan |
 +-------------------------------+         +-----------------------------+
 ```
@@ -129,12 +129,12 @@ An audit of the existing repositories in `B:\workgit` confirms zero functional o
 - **Typography Pairing:** `Inter` UI typography paired with `JetBrains Mono` (`tabular-nums`) for entity IDs, E.164 phone diffs, UTF-8 repair previews, and SHA-256 digests.
 - **UI Standards:** English-only RevOps/Engineering UI, `tabular-nums` on counts/gauges, `white-space: nowrap; flex-shrink: 0` on all buttons, tabs, and badges.
 - **Responsive and WCAG 2.1 AA:** Verified across `320px` to `1920px` with zero horizontal overflow, visible focus indicators, and Escape/backdrop modal close.
-- **Supabase Persistence:** Isolated `cutoverpilot_*` tables inside `testeazycode` (`testeazycode-apps` / `sudzuehzbxdtnhyhgrxn`) with RLS secret gate and `localStorage` fallback.
+- **Supabase Persistence:** Isolated `cutoverpilot_*` tables in Supabase Postgres with RLS secret gate and `localStorage` fallback.
 
 ## 6. Directory Structure
 
 ```text
-B:\workgit\cutoverpilot\
+cutoverpilot/
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx                         # Cutover Command Center
@@ -177,5 +177,5 @@ B:\workgit\cutoverpilot\
    - Implement `/api/ai/map-schema` with Zod validation and deterministic alias fallback, anti-SSRF webhooks, and isolated `cutoverpilot_*` Supabase tables.
 3. **Phase 3: UI Quarantine Diff, Go/No-Go Gate & Runbook (`src/app/`, `src/components/`)**
    - Build all 4 routes with `ActionLoader`, toast notices, live Before/After diff badges, clean + quarantine CSV exports, and A4 Cutover/Rollback Runbook.
-4. **Phase 4: Audit, Accessibility, Deployment & Registry**
-   - Pass `vitest run`, `tsc --noEmit`, `eslint .`, `next build`, responsive viewport audit, `accesslumens` (`0` Critical/Serious), live Vercel deploy, and `mtlg-portfolio-sync` (`In Development` registry).
+4. **Phase 4: Audit, Accessibility, and Deployment**
+   - Pass `vitest run`, `tsc --noEmit`, `eslint .`, `next build`, responsive viewport audit, `accesslumens` (`0` Critical/Serious), and live Vercel deploy.
